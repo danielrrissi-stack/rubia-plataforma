@@ -462,7 +462,8 @@ Só a **médica** e a **nutricionista** (com o paciente liberado) usam estas tel
 
 - Na ficha, cartão **Meta de peso** → **Definir meta**. É preciso ter uma medição (peso; na criança, peso e altura no mesmo dia), que vira o ponto de partida.
 - **Adulto:** meta em kg (o IMC aparece junto). **Abaixo de 13 anos:** meta em escore-z do IMC (aparece também "≈ X kg com a altura atual"). **De 13 anos até 19:** quem registra escolhe kg ou escore-z. Na meta em escore-z, o prazo não pode passar do fim das curvas da OMS (19 anos e 1 mês).
-- O gráfico mostra as medições, o **caminho combinado** (tracejado, da partida até o alvo no prazo) e, a partir da **5ª medição**, a **tendência**.
+- **Calculadora** (no formulário): com o **peso atual** (vem da última medição), preencha dois de **fator semanal** (já vem 0,7%), **número de meses** e **peso final**; o terceiro é calculado. O fator é composto, sobre o peso de cada semana (ex.: 100 → 80 kg a 0,7% = 32 semanas = 7 meses e 11 dias). **Usar** leva o prazo (e o peso final, na meta em kg) para o formulário.
+- O gráfico mostra as medições, o **caminho combinado** (tracejado, da partida até o alvo no prazo) e, a partir da **5ª medição**, a **tendência**. As medições dos **6 meses antes da partida** (por exemplo, as da meta anterior, numa troca) aparecem em cinza e contam para a tendência, que não recomeça do zero.
 - Situação: **No caminho** (até 1 kg, ou 0,2 de escore-z, do caminho), **À frente**, **Atrás**, **Meta atingida** ou **Prazo vencido**. Medições feitas pela família contam e aparecem marcadas.
 - **Trocar** a meta encerra a anterior (fica no histórico como "substituída"); **Encerrar meta** tira a meta ativa. Nada é apagado.
 

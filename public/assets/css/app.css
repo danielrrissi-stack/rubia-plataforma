@@ -384,3 +384,7 @@ th { font-size: .875rem; color: var(--tinta-suave); font-weight: 600; }
 .lista-compras { padding-left: 1.25rem; }
 .lista-compras li { padding: .2rem 0; }
 @media print { .portal-dias { display: none; } .plano-dia { break-inside: avoid-page; } }
+
+/* Calculadora da meta de peso */
+.calc-meta input.calculado { background: #eef3ef; font-weight: 600; }
+.linha-anterior td { color: #6b7570; }

@@ -23,7 +23,13 @@
     .then(function (j) {
       if (!j || j.goal === null) { msg.textContent = 'Nenhuma meta ativa.'; return; }
       var path = j.path.map(function (p) { return { x: x(p[0]), y: p[1] }; });
-      var datasets = [
+      var datasets = [];
+      if (j.prior && j.prior.length) {
+        datasets.push({ label: 'Antes da meta', data: j.prior.map(function (p) { return { x: x(p[0]), y: p[1], fam: p[2] === 'familia' }; }),
+          showLine: true, borderColor: '#a3aea8', backgroundColor: '#a3aea8', borderWidth: 2, pointRadius: 4,
+          pointStyle: function (c) { return c.raw && c.raw.fam ? 'rectRot' : 'circle'; }, order: 1 });
+      }
+      datasets = datasets.concat([
         { label: 'Medições', data: j.points.map(function (p) { return { x: x(p[0]), y: p[1], fam: p[2] === 'familia' }; }),
           showLine: true, borderColor: '#1c3a31', backgroundColor: '#1c3a31', borderWidth: 2, pointRadius: 5,
           pointStyle: function (c) { return c.raw && c.raw.fam ? 'rectRot' : 'circle'; }, order: 1 },
@@ -31,7 +37,7 @@
           backgroundColor: '#7a8a82', pointRadius: [0, 6], pointStyle: ['circle', 'star'], borderWidth: 2, order: 3 },
         { label: 'Alvo', data: [{ x: path[0].x, y: j.target }, { x: path[1].x, y: j.target }], showLine: true,
           borderColor: '#c9a227', backgroundColor: '#c9a227', borderWidth: 1, pointRadius: 0, order: 4 }
-      ];
+      ]);
       if (j.trend) {
         datasets.push({ label: 'Tendência', data: j.trend.map(function (p) { return { x: x(p[0]), y: p[1] }; }), showLine: true,
           borderColor: '#b5562d', backgroundColor: '#b5562d', borderWidth: 2, pointRadius: 0, order: 2 });

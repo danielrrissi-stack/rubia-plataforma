@@ -86,6 +86,17 @@ final class WeightGoalProgressTest extends TestCase
         $this->assertSame('A tendência aparece a partir da 5ª medição (faltam 1).', WeightGoalProgress::trendText($four));
     }
 
+    public function test_trend_counts_points_before_start(): void
+    {
+        $prior = [$this->p(-30, 103), $this->p(-20, 102), $this->p(-10, 101)];
+        $pts = [$this->p(0, 100), $this->p(10, 99)];
+        $r = WeightGoalProgress::compute($this->goal(), $pts, self::TODAY, $prior);
+        $this->assertSame(0, $r['trendMissing']);
+        $this->assertEqualsWithDelta(-0.1, $r['trend']['b'], 1e-9);
+        $this->assertSame('2026-04-11', $r['trend']['date']);
+        $this->assertNull(WeightGoalProgress::compute($this->goal(), $pts, self::TODAY)['trend']);
+    }
+
     public function test_trend_late_flat_and_too_slow(): void
     {
         $late = [$this->p(0, 100), $this->p(10, 99.5), $this->p(20, 99), $this->p(30, 98.5), $this->p(40, 98)];

@@ -1,6 +1,7 @@
 <?php
-/** @var array $patient @var string[] $errors @var array $values @var array $card @var list<string> $allowed @var array $starts @var ?string $zLimit @var list<array> $history */
+/** @var array $patient @var string[] $errors @var array $values @var array $card @var list<string> $allowed @var array $starts @var ?string $zLimit @var list<array> $history @var ?array $weightNow */
 use App\WeightGoals\WeightGoalKind;
+use App\WeightGoals\WeightGoalPoints;
 use App\WeightGoals\WeightGoalProgress;
 
 $pid = (int) $patient['id'];
@@ -28,7 +29,7 @@ $reasons = ['substituida' => 'substituída', 'encerrada' => 'encerrada'];
     <div class="grafico"><canvas role="img" aria-label="Gráfico da meta de peso: <?= e(WeightGoalProgress::LABELS[$pr['status']]) ?>"></canvas></div>
     <p class="ajuda" data-role="msg" role="status"></p>
   </div>
-  <p class="ajuda">Pontos: medições. Tracejado: caminho combinado até o alvo. A linha de tendência aparece a partir da 5ª medição.</p>
+  <p class="ajuda">Pontos: medições (em cinza, as de até <?= WeightGoalPoints::PRIOR_MONTHS ?> meses antes da partida desta meta). Tracejado: caminho combinado até o alvo. A linha de tendência aparece a partir da 5ª medição, contando as anteriores.</p>
   <table class="tabela">
     <thead><tr><th scope="col">Data</th><th scope="col"><?= $kind === 'peso' ? 'Peso' : 'Escore-z do IMC' ?></th><th scope="col"><?= $kind === 'peso' ? 'IMC' : 'Peso' ?></th><th scope="col">Diferença do caminho</th></tr></thead>
     <tbody>
@@ -37,6 +38,12 @@ $reasons = ['substituida' => 'substituída', 'encerrada' => 'encerrada'];
         <td><?= e($fmtV($p['value'], $kind)) ?></td>
         <td><?= $kind === 'peso' ? e($p['bmi'] === null ? '—' : fmt_num($p['bmi'], 1)) : e(fmt_num($p['weight'], 1) . ' kg') ?></td>
         <td><?= e(($d > 0 ? '+' : '') . ($kind === 'peso' ? fmt_num($d, 1) . ' kg' : fmt_num($d, 2))) ?></td></tr>
+    <?php endforeach; ?>
+    <?php foreach (array_reverse($card['prior']) as $p): ?>
+      <tr class="linha-anterior"><td><?= e(fmt_date($p['on'])) ?> <span class="selo">antes da meta</span><?php if ($p['source'] === 'familia'): ?> <span class="selo selo-familia">família</span><?php endif; ?></td>
+        <td><?= e($fmtV($p['value'], $kind)) ?></td>
+        <td><?= $kind === 'peso' ? e($p['bmi'] === null ? '—' : fmt_num($p['bmi'], 1)) : e(fmt_num($p['weight'], 1) . ' kg') ?></td>
+        <td>—</td></tr>
     <?php endforeach; ?>
     </tbody>
   </table>
@@ -68,6 +75,17 @@ $reasons = ['substituida' => 'substituída', 'encerrada' => 'encerrada'];
     <?php foreach ($starts as $k => $s): if ($s === null) { continue; } ?>
       <p class="ajuda">Partida <?= count($allowed) === 2 ? '(' . e(WeightGoalKind::LABELS[$k]) . ')' : '' ?>: <?= e($fmtV($s['value'], $k)) ?> em <?= e(fmt_date($s['on'])) ?> (última medição).</p>
     <?php endforeach; ?>
+    <fieldset id="calc-meta" class="calc-meta" data-kind="<?= e(count($allowed) === 1 ? $allowed[0] : '') ?>" data-max="<?= e((new \DateTimeImmutable('today'))->modify('+5 years')->format('Y-m-d')) ?>">
+      <legend>Calculadora</legend>
+      <p class="ajuda">Informe o peso atual e preencha dois dos outros três campos; o terceiro é calculado. O fator é a variação semanal sobre o peso de cada semana.</p>
+      <p><label>Peso atual (kg) <input name="calc_atual" value="<?= e($weightNow === null ? '' : fmt_num($weightNow['value'], 1)) ?>" inputmode="decimal" form="calc-sem-envio"></label>
+        <?php if ($weightNow !== null): ?><span class="ajuda">última medição, em <?= e(fmt_date($weightNow['on'])) ?></span><?php endif; ?></p>
+      <p><label>Fator semanal (%) <input name="calc_fator" value="0,7" inputmode="decimal" form="calc-sem-envio"></label></p>
+      <p><label>Número de meses <input name="calc_meses" value="" inputmode="decimal" form="calc-sem-envio"></label></p>
+      <p><label>Peso final (kg) <input name="calc_final" value="" inputmode="decimal" form="calc-sem-envio"></label></p>
+      <p class="ajuda" data-role="resultado" role="status" aria-live="polite"></p>
+      <button type="button" class="btn btn-quiet" data-role="usar" hidden>Usar <?= in_array(WeightGoalKind::PESO, $allowed, true) ? 'no prazo (e no alvo, se a meta for em kg)' : 'no prazo' ?></button>
+    </fieldset>
     <p><label>Meta (<?= count($allowed) === 2 ? 'kg ou escore-z, conforme o tipo' : e(WeightGoalKind::LABELS[$allowed[0]]) ?>)
       <input name="alvo" value="<?= e($values['alvo']) ?>" inputmode="decimal" required></label></p>
     <p><label>Prazo <input type="date" name="prazo" value="<?= e($values['prazo']) ?>" required></label>
@@ -92,6 +110,7 @@ $reasons = ['substituida' => 'substituída', 'encerrada' => 'encerrada'];
 <?php endif; ?>
 
 <script src="<?= e(url('/assets/js/confirm-submit.js')) ?>"></script>
+<?php if ($card['canEdit'] && $anyStart): ?><script src="<?= e(url('/assets/js/weight-goal-calc.js')) ?>"></script><?php endif; ?>
 <?php if ($g !== null): ?>
 <script src="<?= e(url('/assets/vendor/chart.umd.min.js')) ?>"></script>
 <script src="<?= e(url('/assets/js/weight-goal-chart.js')) ?>"></script>

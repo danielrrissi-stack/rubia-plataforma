@@ -9,6 +9,8 @@ use App\Growth\Age;
  * Situacao da meta de peso (calculada, nunca gravada).
  * Caminho combinado = reta de (start_on, start_value) a (target_date, target_value); depois do prazo, o alvo.
  * Tendencia = minimos quadrados sobre os pontos, so a partir do 5o ponto (contando o de partida).
+ * Medicoes de antes da partida ($prior, ate WeightGoalPoints::PRIOR_MONTHS) entram so na tendencia:
+ * ao trocar de meta, a tendencia nao recomeca do zero.
  */
 final class WeightGoalProgress
 {
@@ -25,9 +27,10 @@ final class WeightGoalProgress
 
     /**
      * @param list<array{on:string,value:float}> $points ordenados por data, a partir de start_on
+     * @param list<array{on:string,value:float}> $prior ordenados por data, antes de start_on (so para a tendencia)
      * @return array{status:string,last:?array,expected:?float,diff:?float,reachedOn:?string,trend:?array{a:float,b:float,kind:string,date:?string,onTime:?bool},trendMissing:int}
      */
-    public static function compute(array $goal, array $points, string $today): array
+    public static function compute(array $goal, array $points, string $today, array $prior = []): array
     {
         $start = (float) $goal['start_value'];
         $target = (float) $goal['target_value'];
@@ -61,14 +64,15 @@ final class WeightGoalProgress
             $status = 'atras';
         }
 
-        $n = count($points);
+        $all = array_merge($prior, $points);
+        $n = count($all);
         return [
             'status' => $status,
             'last' => $last,
             'expected' => $expected,
             'diff' => $diff,
             'reachedOn' => $reachedOn,
-            'trend' => $n >= self::MIN_TREND_POINTS ? self::trend($points, $startOn, $target, $dir, $deadline, $today) : null,
+            'trend' => $n >= self::MIN_TREND_POINTS ? self::trend($all, $startOn, $target, $dir, $deadline, $today) : null,
             'trendMissing' => max(0, self::MIN_TREND_POINTS - $n),
         ];
     }

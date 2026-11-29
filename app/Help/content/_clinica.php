@@ -130,9 +130,10 @@ return static function (string $slug, string $as): array {
             'intro' => 'Para adultos a meta é em kg; para crianças e adolescentes, em escore-z do IMC.',
             'steps' => [
                 'Na ficha, no cartão "Meta de peso", clique em "Definir meta" (ou "Ver meta").',
+                'Se quiser, use a calculadora: com o peso atual, preencha dois de fator semanal (já vem 0,7%), número de meses e peso final; o terceiro é calculado. "Usar" leva o prazo (e o peso final, na meta em kg) para o formulário.',
                 'Preencha a meta, o prazo e, se quiser, observações; clique em "Salvar meta".',
                 'O gráfico mostra o caminho esperado e as pesagens; o resumo diz se o paciente está à frente ou atrás do caminho.',
-                'Para mudar, use "Trocar meta"; para parar, "Encerrar meta".',
+                'Para mudar, use "Trocar meta" (as medições dos 6 meses anteriores continuam no gráfico e na tendência); para parar, "Encerrar meta".',
             ],
             'images' => [$img('meta-peso', '/pacientes/' . ($as === 'medico' ? '{adulto}' : '{crianca}') . '/meta-peso', 'Meta de peso com o caminho esperado.')],
         ],

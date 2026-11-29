@@ -108,6 +108,29 @@ final class WeightGoalPagesTest extends DbTestCase
         $this->assertStringContainsString('Nenhuma meta de peso', $this->get('/pacientes/' . $p['id'])->body);
     }
 
+    public function test_goal_change_keeps_previous_measurements(): void
+    {
+        $p = $this->patient('1990-04-02');
+        $this->measure($p, $this->future('-60 days'), 104.0);
+        $this->loginAs($this->medico);
+        $this->post($this->url($p), ['alvo' => '90', 'prazo' => $this->future('+6 months')]);
+        foreach ([-45, -30, -15, -1] as $i => $d) {
+            $this->measure($p, $this->future($d . ' days'), 103.0 - $i);
+        }
+        $this->measure($p, $this->future('-300 days'), 110.0); // mais de 6 meses antes: fica de fora
+        $this->post($this->url($p), ['alvo' => '85', 'prazo' => $this->future('+8 months')]);
+        $j = json_decode($this->get($this->url($p, '.json'))->body, true);
+        $this->assertCount(1, $j['points']);
+        $this->assertSame([$this->future('-60 days'), $this->future('-45 days'), $this->future('-30 days'), $this->future('-15 days')], array_column($j['prior'], 0));
+        $this->assertCount(2, $j['trend']);
+        $this->assertSame($this->future('-60 days'), $j['trend'][0][0]);
+        $page = $this->get($this->url($p))->body;
+        $this->assertStringContainsString('antes da meta', $page);
+        $this->assertStringContainsString('id="calc-meta"', $page);
+        $this->assertStringContainsString('name="calc_atual" value="100,0"', $page);
+        $this->assertStringContainsString('weight-goal-calc.js', $page);
+    }
+
     public function test_without_measurement_hides_form(): void
     {
         $p = $this->patient('1990-04-02');

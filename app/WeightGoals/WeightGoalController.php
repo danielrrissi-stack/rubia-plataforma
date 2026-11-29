@@ -76,7 +76,7 @@ final class WeightGoalController
 
     /**
      * GET /pacientes/{id}/meta-peso.json — dados do grafico da meta ativa.
-     * {kind, unit:"kg"|"z", points:[[ymd,value,source]], path:[[start_on,start],[target_date,target]], target,
+     * {kind, unit:"kg"|"z", points:[[ymd,value,source]], prior:[[ymd,value,source]] (antes da partida), path:[[start_on,start],[target_date,target]], target,
      *  trend:null|[[ymd,v],[ymd,v]], status, statusLabel} ou {"goal":null}.
      */
     public function data(Request $r): Response
@@ -89,18 +89,20 @@ final class WeightGoalController
         if ($goal === null) {
             return Response::json(['goal' => null]);
         }
-        [$points, $progress] = self::evaluate($goal, $patient, date('Y-m-d'));
+        [$points, $progress, $prior] = self::evaluate($goal, $patient, date('Y-m-d'));
         $trend = null;
-        if ($progress['trend'] !== null && $points !== []) {
+        $first = $prior[0] ?? $points[0] ?? null;
+        if ($progress['trend'] !== null && $first !== null) {
             $t = $progress['trend'];
-            $x0 = Age::days((string) $goal['start_on'], $points[0]['on']);
+            $x0 = Age::days((string) $goal['start_on'], $first['on']);
             $x1 = Age::days((string) $goal['start_on'], (string) $goal['target_date']);
-            $trend = [[$points[0]['on'], round($t['a'] + $t['b'] * $x0, 3)], [(string) $goal['target_date'], round($t['a'] + $t['b'] * $x1, 3)]];
+            $trend = [[$first['on'], round($t['a'] + $t['b'] * $x0, 3)], [(string) $goal['target_date'], round($t['a'] + $t['b'] * $x1, 3)]];
         }
         return Response::json([
             'kind' => $goal['kind'],
             'unit' => $goal['kind'] === WeightGoalKind::PESO ? 'kg' : 'z',
             'points' => array_map(static fn (array $p): array => [$p['on'], round($p['value'], 3), $p['source']], $points),
+            'prior' => array_map(static fn (array $p): array => [$p['on'], round($p['value'], 3), $p['source']], $prior),
             'path' => [[(string) $goal['start_on'], (float) $goal['start_value']], [(string) $goal['target_date'], (float) $goal['target_value']]],
             'target' => (float) $goal['target_value'],
             'trend' => $trend,
@@ -111,7 +113,7 @@ final class WeightGoalController
 
     /**
      * Cartao "Meta de peso" (ficha, pagina da meta e linha do tempo). null se o usuario nao pode ver.
-     * @return ?array{goal:?array, progress:?array, points:list<array>, canEdit:bool, equivalentKg:?float, targetBmi:?float, patientId:int}
+     * @return ?array{goal:?array, progress:?array, points:list<array>, prior:list<array>, canEdit:bool, equivalentKg:?float, targetBmi:?float, patientId:int}
      */
     public static function card(array $user, int $patientId, string $today, ?array $measurements = null): ?array
     {
@@ -120,15 +122,16 @@ final class WeightGoalController
         }
         $patient = Container::patients()->find($patientId);
         $goal = Container::weightGoals()->active($patientId);
-        $out = ['goal' => $goal, 'progress' => null, 'points' => [], 'canEdit' => WeightGoalAccess::canEdit($user, $patientId),
+        $out = ['goal' => $goal, 'progress' => null, 'points' => [], 'prior' => [], 'canEdit' => WeightGoalAccess::canEdit($user, $patientId),
             'equivalentKg' => null, 'targetBmi' => null, 'patientId' => $patientId,
             'canEvolucao' => \App\Evolution\EvolutionAccess::canView($user, $patientId)];
         if ($goal === null || $patient === null) {
             return $out;
         }
         $measurements ??= Container::measurements()->current($patientId);
-        [$points, $progress] = self::evaluate($goal, $patient, $today, null, $measurements);
+        [$points, $progress, $prior] = self::evaluate($goal, $patient, $today, null, $measurements);
         $out['points'] = $points;
+        $out['prior'] = $prior;
         $out['progress'] = $progress;
         $last = null;
         foreach (array_reverse($measurements) as $m) {
@@ -149,7 +152,7 @@ final class WeightGoalController
         return $out;
     }
 
-    /** @return array{0:list<array>,1:array} pontos (desde a partida) e situacao */
+    /** @return array{0:list<array>,1:array,2:list<array>} pontos (desde a partida), situacao e pontos de antes da partida */
     public static function evaluate(array $goal, array $patient, string $today, ?string $untilYmd = null, ?array $measurements = null): array
     {
         $measurements ??= Container::measurements()->current((int) $patient['id']);
@@ -157,7 +160,8 @@ final class WeightGoalController
         if ($untilYmd !== null) {
             $points = array_values(array_filter($points, static fn (array $p): bool => $p['on'] <= $untilYmd));
         }
-        return [$points, WeightGoalProgress::compute($goal, $points, $untilYmd ?? $today)];
+        $prior = WeightGoalPoints::prior((string) $goal['kind'], $patient, $measurements, (string) $goal['start_on']);
+        return [$points, WeightGoalProgress::compute($goal, $points, $untilYmd ?? $today, $prior), $prior];
     }
 
     private function render(Request $r, array $patient, array $errors, array $values): Response
@@ -171,6 +175,7 @@ final class WeightGoalController
         foreach ($allowed as $k) {
             $starts[$k] = WeightGoalPoints::starting($k, $patient, $current);
         }
+        $weightNow = WeightGoalPoints::starting(WeightGoalKind::PESO, $patient, $current);
         $history = [];
         foreach (Container::weightGoals()->history($id) as $g) {
             if ($g['ended_at'] === null) {
@@ -183,7 +188,7 @@ final class WeightGoalController
             'patient' => $patient, 'errors' => $errors, 'values' => $values,
             'card' => self::card($user, $id, $today, $current), 'allowed' => $allowed, 'starts' => $starts,
             'zLimit' => in_array(WeightGoalKind::IMC_Z, $allowed, true) ? WeightGoalKind::zDeadlineLimit((string) $patient['birth_date']) : null,
-            'history' => $history,
+            'history' => $history, 'weightNow' => $weightNow,
             'title' => 'Meta de peso', 'userName' => $user['name'], 'active' => '/pacientes',
         ], 'Layout/views/layout.php'));
     }
