@@ -100,7 +100,18 @@ final class WeightGoalRepositoryTest extends DbTestCase
             $this->assertCount(1, $this->invalid(fn () => $this->create($p, $bad)), json_encode($bad));
         }
         $child = $this->patient('2016-05-10');
-        $this->assertCount(1, $this->invalid(fn () => $this->create($child, ['kind' => 'imc_z', 'start_value' => 2.1, 'target_value' => 6.0])));
+        $z = ['kind' => 'imc_z', 'start_value' => 2.1, 'target_value' => 1.5, 'start_weight_kg' => 40.0, 'target_weight_kg' => 37.0];
+        $this->assertCount(1, $this->invalid(fn () => $this->create($child, ['target_value' => 6.0] + $z)));
+        // meta em escore-z: peso alvo (kg) obrigatorio, para o grafico de peso
+        $this->assertSame(['Informe o peso alvo (kg): ele é usado no gráfico de peso.'], $this->invalid(fn () => $this->create($child, ['target_weight_kg' => null] + $z)));
+        $this->assertSame(['O peso alvo deve ser diferente do peso atual.'], $this->invalid(fn () => $this->create($child, ['target_weight_kg' => 40.0] + $z)));
+        $this->assertCount(1, $this->invalid(fn () => $this->create($child, ['target_weight_kg' => 5.0] + $z)));
+        $id = $this->create($child, $z);
+        $g = Container::weightGoals()->find($id);
+        $this->assertSame([40.0, 37.0], [(float) $g['start_weight_kg'], (float) $g['target_weight_kg']]);
+        // na meta em kg as colunas ficam vazias
+        $adultGoal = Container::weightGoals()->find($this->create($p, ['start_weight_kg' => 92.0, 'target_weight_kg' => 80.0]));
+        $this->assertSame([null, null], [$adultGoal['start_weight_kg'], $adultGoal['target_weight_kg']]);
     }
 
     public function test_rejects_z_deadline_after_limit(): void

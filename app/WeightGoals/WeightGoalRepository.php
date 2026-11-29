@@ -52,6 +52,12 @@ final class WeightGoalRepository
         });
     }
 
+    /** So valida (sem gravar); lanca InvalidWeightGoalException com os erros. */
+    public function check(array $d, array $patient, string $today): void
+    {
+        $this->clean($d, $patient, $today);
+    }
+
     public function end(int $goalId, int $uid, Request $r): void
     {
         $goal = $this->find($goalId);
@@ -72,10 +78,10 @@ final class WeightGoalRepository
 
     private static function same(array $goal, array $row): bool
     {
-        foreach (['kind', 'start_on', 'start_value', 'target_value', 'target_date', 'notes'] as $k) {
+        foreach (['kind', 'start_on', 'start_value', 'target_value', 'start_weight_kg', 'target_weight_kg', 'target_date', 'notes'] as $k) {
             $a = $goal[$k] === null ? null : (string) $goal[$k];
             $b = $row[$k] === null ? null : (string) $row[$k];
-            if (in_array($k, ['start_value', 'target_value'], true) && $a !== null && $b !== null) {
+            if (in_array($k, ['start_value', 'target_value', 'start_weight_kg', 'target_weight_kg'], true) && $a !== null && $b !== null) {
                 [$a, $b] = [number_format((float) $a, 3, '.', ''), number_format((float) $b, 3, '.', '')];
             }
             if ($a !== $b) {
@@ -105,6 +111,17 @@ final class WeightGoalRepository
         } elseif ($start !== null && round((float) $target, 3) === round((float) $start, 3)) {
             $errors[] = 'A meta deve ser diferente do valor atual.';
         }
+        $startKg = $d['start_weight_kg'] ?? null;
+        $targetKg = $d['target_weight_kg'] ?? null;
+        if ($kind === WeightGoalKind::IMC_Z) {
+            if (!is_float($targetKg) && !is_int($targetKg)) {
+                $errors[] = 'Informe o peso alvo (kg): ele é usado no gráfico de peso.';
+            } elseif ($targetKg < 10 || $targetKg > 300) {
+                $errors[] = 'O peso alvo deve estar entre 10 e 300 kg.';
+            } elseif ($startKg !== null && round((float) $targetKg, 3) === round((float) $startKg, 3)) {
+                $errors[] = 'O peso alvo deve ser diferente do peso atual.';
+            }
+        }
         $date = (string) ($d['target_date'] ?? '');
         $max = (new \DateTimeImmutable($today))->modify('+5 years')->format('Y-m-d');
         if (!$this->isDate($date)) {
@@ -133,6 +150,8 @@ final class WeightGoalRepository
             'start_on' => $startOn,
             'start_value' => number_format((float) $start, 3, '.', ''),
             'target_value' => number_format((float) $target, 3, '.', ''),
+            'start_weight_kg' => $kind === WeightGoalKind::IMC_Z && $startKg !== null ? number_format((float) $startKg, 3, '.', '') : null,
+            'target_weight_kg' => $kind === WeightGoalKind::IMC_Z ? number_format((float) $targetKg, 3, '.', '') : null,
             'target_date' => $date,
             'notes' => $notes === '' ? null : $notes,
         ];

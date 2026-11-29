@@ -7,8 +7,13 @@ use App\Growth\Age;
 
 /**
  * Situacao da meta de peso (calculada, nunca gravada).
- * Caminho combinado = reta de (start_on, start_value) a (target_date, target_value); depois do prazo, o alvo.
+ * Caminho combinado, de (start_on, start_value) a (target_date, target_value); depois do prazo, o alvo:
+ *  - meta em kg: curva de variacao semanal constante, peso = partida * (1 - indice)^semana, com o indice
+ *    que leva da partida ao alvo no prazo (ex.: 0,7% -> 100 * 0,993^semana);
+ *  - meta em escore-z: reta.
  * Tendencia = minimos quadrados sobre os pontos, so a partir do 5o ponto (contando o de partida).
+ * Medicoes de antes da partida ($prior, ate WeightGoalPoints::PRIOR_MONTHS) entram so na tendencia:
+ * ao trocar de meta, a tendencia nao recomeca do zero.
  */
 final class WeightGoalProgress
 {
@@ -25,9 +30,10 @@ final class WeightGoalProgress
 
     /**
      * @param list<array{on:string,value:float}> $points ordenados por data, a partir de start_on
+     * @param list<array{on:string,value:float}> $prior ordenados por data, antes de start_on (so para a tendencia)
      * @return array{status:string,last:?array,expected:?float,diff:?float,reachedOn:?string,trend:?array{a:float,b:float,kind:string,date:?string,onTime:?bool},trendMissing:int}
      */
-    public static function compute(array $goal, array $points, string $today): array
+    public static function compute(array $goal, array $points, string $today, array $prior = []): array
     {
         $start = (float) $goal['start_value'];
         $target = (float) $goal['target_value'];
@@ -61,14 +67,15 @@ final class WeightGoalProgress
             $status = 'atras';
         }
 
-        $n = count($points);
+        $all = array_merge($prior, $points);
+        $n = count($all);
         return [
             'status' => $status,
             'last' => $last,
             'expected' => $expected,
             'diff' => $diff,
             'reachedOn' => $reachedOn,
-            'trend' => $n >= self::MIN_TREND_POINTS ? self::trend($points, $startOn, $target, $dir, $deadline, $today) : null,
+            'trend' => $n >= self::MIN_TREND_POINTS ? self::trend($all, $startOn, $target, $dir, $deadline, $today) : null,
             'trendMissing' => max(0, self::MIN_TREND_POINTS - $n),
         ];
     }
@@ -83,7 +90,47 @@ final class WeightGoalProgress
         if ($total <= 0 || $x >= $total) {
             return $target;
         }
-        return $start + ($target - $start) * max(0, $x) / $total;
+        $f = max(0, $x) / $total;
+        if (self::isCurve($goal)) {
+            return $start * ($target / $start) ** $f; // = partida * (1 - indice)^(dias / 7)
+        }
+        return $start + ($target - $start) * $f;
+    }
+
+    /**
+     * Indice semanal do caminho (fracao: 0.007 = perda de 0,7% por semana; negativo = ganho). null na meta em escore-z.
+     */
+    public static function weeklyRate(array $goal): ?float
+    {
+        $total = Age::days((string) $goal['start_on'], (string) $goal['target_date']);
+        if (!self::isCurve($goal) || $total <= 0) {
+            return null;
+        }
+        return 1 - ((float) $goal['target_value'] / (float) $goal['start_value']) ** (7 / $total);
+    }
+
+    /**
+     * Pontos para desenhar o caminho: um por semana na curva (meta em kg), so as pontas na reta.
+     * @return list<array{0:string,1:float}>
+     */
+    public static function pathPoints(array $goal): array
+    {
+        $startOn = substr((string) $goal['start_on'], 0, 10);
+        $deadline = substr((string) $goal['target_date'], 0, 10);
+        $out = [[$startOn, round((float) $goal['start_value'], 3)]];
+        if (self::isCurve($goal)) {
+            $d = new \DateTimeImmutable($startOn, new \DateTimeZone('UTC'));
+            for ($w = 1; ($ymd = $d->modify('+' . (7 * $w) . ' days')->format('Y-m-d')) < $deadline; $w++) {
+                $out[] = [$ymd, round(self::expected($goal, $ymd), 3)];
+            }
+        }
+        $out[] = [$deadline, round((float) $goal['target_value'], 3)];
+        return $out;
+    }
+
+    private static function isCurve(array $goal): bool
+    {
+        return ($goal['kind'] ?? '') === WeightGoalKind::PESO && (float) $goal['start_value'] > 0 && (float) $goal['target_value'] > 0;
     }
 
     public static function trendText(array $progress): ?string

@@ -460,9 +460,11 @@ Só a **médica** e a **nutricionista** (com o paciente liberado) usam estas tel
 
 ### Meta de peso
 
-- Na ficha, cartão **Meta de peso** → **Definir meta**. É preciso ter uma medição (peso; na criança, peso e altura no mesmo dia), que vira o ponto de partida.
-- **Adulto:** meta em kg (o IMC aparece junto). **Abaixo de 13 anos:** meta em escore-z do IMC (aparece também "≈ X kg com a altura atual"). **De 13 anos até 19:** quem registra escolhe kg ou escore-z. Na meta em escore-z, o prazo não pode passar do fim das curvas da OMS (19 anos e 1 mês).
-- O gráfico mostra as medições, o **caminho combinado** (tracejado, da partida até o alvo no prazo) e, a partir da **5ª medição**, a **tendência**.
+- Na ficha, cartão **Meta de peso** → **Definir meta**. A partida da meta é a pesagem de **hoje**: se a última pesagem não for de hoje (ou não houver nenhuma), o formulário pede o **peso de hoje** (na meta em escore-z, também a **altura de hoje**). Esse peso fica registrado nas medições junto com a meta; se a meta tiver erro, nada é gravado.
+- **Adulto:** meta em kg (o IMC aparece junto). **Abaixo de 13 anos:** meta em escore-z do IMC (aparece também "≈ X kg com a altura atual").
+  Na meta em escore-z também se informa o **peso alvo (kg)** (obrigatório; o botão **Usar** da calculadora o preenche): ele alimenta um **segundo gráfico, de peso em kg**, com as mesmas regras da meta de adulto (caminho em curva de % por semana, situação e tendência), para o acompanhamento do sobrepeso. O gráfico do escore-z continua como está. **De 13 anos até 19:** quem registra escolhe kg ou escore-z. Na meta em escore-z, o prazo não pode passar do fim das curvas da OMS (19 anos e 1 mês).
+- **Calculadora** (no formulário): com o **peso atual** (vem da última medição), preencha dois de **fator semanal** (já vem 0,7%), **número de meses** e **peso final**; o terceiro é calculado. O fator é composto, sobre o peso de cada semana (ex.: 100 → 80 kg a 0,7% = 32 semanas = 7 meses e 11 dias). **Usar** leva o prazo (e o peso final, na meta em kg) para o formulário.
+- O gráfico mostra as medições, o **caminho combinado** (tracejado, da partida até o alvo no prazo; na meta em kg é uma curva em que o peso cai a mesma porcentagem a cada semana — peso esperado = partida × (1 − índice)^semana, ex.: 100 × 0,993^semana a 0,7% —, e o índice aparece no cartão; na meta em escore-z é uma reta) e, a partir da **5ª medição**, a **tendência**. As medições dos **6 meses antes da partida** (por exemplo, as da meta anterior, numa troca) aparecem em cinza e contam para a tendência, que não recomeça do zero.
 - Situação: **No caminho** (até 1 kg, ou 0,2 de escore-z, do caminho), **À frente**, **Atrás**, **Meta atingida** ou **Prazo vencido**. Medições feitas pela família contam e aparecem marcadas.
 - **Trocar** a meta encerra a anterior (fica no histórico como "substituída"); **Encerrar meta** tira a meta ativa. Nada é apagado.
 
@@ -677,3 +679,11 @@ Os testes recriam o banco `rubia_test` a cada execução; use um banco separado 
    `lib/papel-fonts/`) e copie o **conteúdo** de `rubia_app/public/` para `public_html/rubia.med.br/` (manual da médica).
    **Depois da cópia, refaça a linha `// AJUSTE NO DEPLOY` do `index.php`.** Confira em **Receita (cabeçalho)** o telefone, o
    endereço e o CEP, e em **Equipe** a especialidade, o CRM e o RQE da médica.
+21. **A atualização da meta de peso (calculadora, peso de hoje e gráfico de peso da criança)** traz a migração
+   `019_weight_goal_kg.sql`. Não há seeds nesta versão. Faça **backup do banco** antes. Com terminal:
+   `php /home2/USUARIO/rubia_app/tools/migrate.php`. Sem terminal, importe no phpMyAdmin `database/migrations/019_weight_goal_kg.sql`
+   e logo depois, na aba "SQL": `INSERT INTO schema_migrations (name) VALUES ('019_weight_goal_kg.sql');`
+   Extraia o zip **dentro de `rubia_app`** e copie o **conteúdo** de `rubia_app/public/` para `public_html/rubia.med.br/`
+   (inclui o novo `assets/js/weight-goal-calc.js`, o `weight-goal-chart.js` atualizado e o CSS).
+   **Depois da cópia, refaça a linha `// AJUSTE NO DEPLOY` do `index.php`.**
+   As metas de criança já existentes ficam sem o gráfico de peso até serem trocadas (com o peso alvo).
