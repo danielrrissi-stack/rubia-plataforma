@@ -31,11 +31,11 @@ final class WeightGoalProgressTest extends TestCase
     {
         $r = $this->at50(95.8);
         $this->assertSame('no_caminho', $r['status']);
-        $this->assertEqualsWithDelta(95.0, $r['expected'], 1e-9);
-        $this->assertEqualsWithDelta(0.8, $r['diff'], 1e-9);
-        $this->assertSame('no_caminho', $this->at50(96.0)['status']); // borda = tolerancia
-        $this->assertSame('atras', $this->at50(96.2)['status']);
-        $this->assertSame('a_frente', $this->at50(93.9)['status']);
+        $this->assertEqualsWithDelta(100 * 0.9 ** 0.5, $r['expected'], 1e-9); // metade do prazo na curva: 94,868 (a reta daria 95)
+        $this->assertEqualsWithDelta(0.932, $r['diff'], 1e-9);
+        $this->assertSame('no_caminho', $this->at50(95.868)['status']); // borda = tolerancia
+        $this->assertSame('atras', $this->at50(96.0)['status']);
+        $this->assertSame('a_frente', $this->at50(93.8)['status']);
     }
 
     public function test_waiting_expired_and_reached(): void
@@ -84,6 +84,35 @@ final class WeightGoalProgressTest extends TestCase
         $this->assertNull($four['trend']);
         $this->assertSame(1, $four['trendMissing']);
         $this->assertSame('A tendência aparece a partir da 5ª medição (faltam 1).', WeightGoalProgress::trendText($four));
+    }
+
+    public function test_kg_path_is_weekly_percentage_curve(): void
+    {
+        // 100 -> 80 kg em 32 semanas (224 dias): indice ~0,7% por semana, peso = 100 * (1 - indice)^semana
+        $g = $this->goal(['target_value' => '80.000', 'target_date' => '2026-08-13']);
+        $rate = WeightGoalProgress::weeklyRate($g);
+        $this->assertEqualsWithDelta(0.00695, $rate, 0.00001);
+        foreach ([0, 1, 10, 16, 31] as $w) {
+            $on = (new \DateTimeImmutable('2026-01-01'))->modify('+' . (7 * $w) . ' days')->format('Y-m-d');
+            $this->assertEqualsWithDelta(100 * (1 - $rate) ** $w, WeightGoalProgress::expected($g, $on), 1e-9);
+        }
+        $this->assertEqualsWithDelta(89.443, WeightGoalProgress::expected($g, '2026-04-23'), 0.001); // semana 16, abaixo da reta (90)
+        $this->assertSame(80.0, WeightGoalProgress::expected($g, '2026-08-13'));
+        $this->assertSame(80.0, WeightGoalProgress::expected($g, '2026-09-01'));
+
+        $path = WeightGoalProgress::pathPoints($g);
+        $this->assertCount(33, $path); // partida, semanas 1..31, prazo
+        $this->assertSame(['2026-01-01', 100.0], $path[0]);
+        $this->assertSame(['2026-08-13', 80.0], $path[32]);
+        $this->assertSame('2026-01-08', $path[1][0]);
+    }
+
+    public function test_z_path_stays_straight(): void
+    {
+        $z = $this->goal(['kind' => 'imc_z', 'start_value' => '2.500', 'target_value' => '1.500', 'target_date' => '2026-04-11']);
+        $this->assertNull(WeightGoalProgress::weeklyRate($z));
+        $this->assertEqualsWithDelta(2.0, WeightGoalProgress::expected($z, '2026-02-20'), 1e-9);
+        $this->assertCount(2, WeightGoalProgress::pathPoints($z));
     }
 
     public function test_trend_counts_points_before_start(): void

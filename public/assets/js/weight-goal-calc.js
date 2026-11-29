@@ -32,9 +32,12 @@
   }
   function fmt(v, d) { return v.toFixed(d).replace('.', ','); }
   function plural(n, um, varios) { return n + ' ' + (n === 1 ? um : varios); }
+  // a partida da meta e a ultima medicao: o caminho comeca nela, entao o prazo conta dali (sem ela, de hoje)
+  var startYmd = root.getAttribute('data-start');
   function addDays(days) {
     var d = new Date();
-    d = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate() + days));
+    var base = startYmd ? startYmd.split('-').map(Number) : [d.getFullYear(), d.getMonth() + 1, d.getDate()];
+    d = new Date(Date.UTC(base[0], base[1] - 1, base[2] + days));
     function two(n) { return (n < 10 ? '0' : '') + n; }
     return d.getUTCFullYear() + '-' + two(d.getUTCMonth() + 1) + '-' + two(d.getUTCDate());
   }
@@ -69,7 +72,7 @@
       pf = v.final;
       if (Math.abs(pf - p0) < 0.05) { show('O peso final deve ser diferente do atual.', false); return; }
       var dir = pf < p0 ? -1 : 1;
-      weeks = Math.ceil(Math.log(pf / p0) / Math.log(1 + dir * v.fator / 100) - 1e-9);
+      weeks = Math.max(1, Math.round(Math.log(pf / p0) / Math.log(1 + dir * v.fator / 100)));
       days = weeks * 7;
       rate = v.fator;
       f.meses.value = fmt(days / DAYS_PER_MONTH, 1);
@@ -90,6 +93,9 @@
     var wk = Math.round(weeks);
     var text = (pf < p0 ? 'Perda' : 'Ganho') + ' de ' + fmt(Math.abs(p0 - pf), 1) + ' kg (de ' + fmt(p0, 1) + ' para ' + fmt(pf, 1)
       + ' kg) a ' + fmt(rate, 2) + '% por semana: ' + duration(days) + ' (' + plural(wk, 'semana', 'semanas') + '). Prazo: ' + br(prazo) + '.';
+    var now = new Date();
+    var todayYmd = now.getFullYear() + '-' + (now.getMonth() < 9 ? '0' : '') + (now.getMonth() + 1) + '-' + (now.getDate() < 10 ? '0' : '') + now.getDate();
+    if (prazo <= todayYmd) { show(text + ' Esse prazo já passou: a partida é a última medição; registre uma medição nova ou aumente o tempo.', false); return; }
     if (maxYmd && prazo > maxYmd) { show(text + ' Passa do limite de prazo (' + br(maxYmd) + ').', false); return; }
     result = { prazo: prazo, final: pf };
     show(text, true);
@@ -102,13 +108,22 @@
     });
   });
   f.atual.addEventListener('input', calc);
+  // sem pesagem de hoje, o formulario pede o peso de hoje: ele e o peso atual da calculadora
+  var today = form.querySelector('[name=peso_hoje]');
+  if (today) {
+    today.addEventListener('input', function () { f.atual.value = today.value; calc(); });
+  }
 
   useBtn.addEventListener('click', function () {
     if (!result) { return; }
     form.querySelector('[name=prazo]').value = result.prazo;
     var tipo = form.querySelector('[name=tipo]:checked');
     var kind = tipo ? tipo.value : root.getAttribute('data-kind');
-    if (kind === 'peso') { form.querySelector('[name=alvo]').value = fmt(result.final, 1); }
+    if (kind === 'peso') {
+      form.querySelector('[name=alvo]').value = fmt(result.final, 1);
+    } else if (form.querySelector('[name=peso_alvo]')) {
+      form.querySelector('[name=peso_alvo]').value = fmt(result.final, 1); // meta em escore-z: peso alvo do grafico de peso
+    }
   });
 
   calc();
